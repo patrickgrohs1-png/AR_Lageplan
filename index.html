@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AR-Lageplan</title>
+<meta name="claude:search" content="Lageplan eines Agility-Parcours per AR auf die echte Fläche legen. Ecken mit dem Handy antippen, dann erscheinen die Umrisse der Geräte in echter Größe am Boden. Mit Übungsmodus für den Bildschirm, Nachjustieren und Messprotokoll. Dunkles Lila mit grünem Spielfeld.">
+<style>
+:root{color-scheme:dark;--bg:#2b1650;--feld:#2c7a49;--tuerkis:#35d6c6;--ink:#fff;--leise:#d6cbea;--karte:#3d2369;--gelb:#ffd94a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,"Roboto",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:48px;padding:8px 16px;border:0;border-radius:10px;background:#573a8c;font-weight:600;cursor:pointer}
+button.haupt{background:var(--tuerkis);color:#10231f}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--gelb);outline-offset:2px}
+#start{max-width:760px;margin:auto;padding:20px 16px 48px}
+h1{font-size:34px;line-height:1.05;margin:4px 0 14px}
+h2{font-size:21px;line-height:1.2;margin:32px 0 8px}
+p{margin:8px 0;max-width:65ch}
+#start svg{display:block;width:100%;max-height:52vh;background:var(--feld);border-radius:6px}
+.reihe{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+select,input,textarea{min-height:48px;border:2px solid #6d4fa6;border-radius:10px;background:var(--karte);padding:8px 12px}
+select{flex:1 1 220px}
+input[type=number]{width:96px}
+textarea{width:100%;font-size:16px}
+#arStatus{color:var(--gelb)}
+li{margin:6px 0;max-width:65ch}
+pre{white-space:pre-wrap;background:var(--karte);padding:14px;border-radius:10px;font:15px/1.5 ui-monospace,monospace}
+summary{min-height:44px;cursor:pointer;font-weight:600}
+
+/* Anzeige über dem Kamerabild */
+#gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#ar{position:fixed;inset:0;overflow:hidden;user-select:none;-webkit-user-select:none;pointer-events:none;background:transparent}
+#ar button{pointer-events:auto}
+#oben{position:absolute;top:0;left:0;right:0;padding:10px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+#text{background:#1b0d35e0;border-radius:10px;padding:10px 14px;font-size:17px;line-height:1.35;flex:1}
+#text b{display:block;font-size:20px}
+#warn{color:var(--gelb)}
+#karte{width:38vw;max-width:210px;flex:none}
+#karte svg{display:block;width:100%;background:#2c7a49e8;border-radius:6px}
+#unten{position:absolute;bottom:0;left:0;right:0;padding:12px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;background:#1b0d35e0}
+#unten button{flex:1 1 auto;min-height:54px}
+#ziel{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #0009}
+#ziel::after{content:"";position:absolute;inset:8px;background:#fff;border-radius:50%}
+.schild{position:absolute;left:0;top:0;background:#1b0d35d9;padding:2px 8px;border-radius:6px;font-size:14px;font-weight:600;white-space:nowrap}
+.schild.wahl{background:var(--gelb);color:#221500;font-size:16px}
+#geraet{position:absolute;left:12px;right:12px;bottom:150px;display:flex;align-items:center;justify-content:center;gap:14px;font-size:20px;font-weight:700;text-shadow:0 1px 4px #000,0 0 2px #000}
+#pfeil{width:58px;height:58px;flex:none;filter:drop-shadow(0 1px 3px #000)}
+#gehen{position:absolute;right:12px;bottom:225px;display:grid;gap:8px}
+#gehen button{touch-action:none;background:#1b0d35e0}
+</style></head><body>
+<canvas id="gl" hidden></canvas>
+
+<main id="start">
+<h1>AR-Lageplan</h1>
+<div id="vorschau"></div>
+<div class="reihe"><select id="plan" aria-label="Plan"></select></div>
+<div class="reihe"><label>Fläche <input id="W" type="number" inputmode="decimal" min="2" max="80" step="0.1" aria-label="Länge in Metern"></label> × <input id="H" type="number" inputmode="decimal" min="2" max="60" step="0.1" aria-label="Breite in Metern"> m</div>
+<div class="reihe"><button id="los" class="haupt" disabled>AR starten</button><button id="uebung">Am Bildschirm üben</button></div>
+<p id="arStatus" role="status">AR wird geprüft …</p>
+<p>Beim Üben am Bildschirm: Wischen dreht den Blick, die Knöpfe oder Pfeiltasten bewegen dich. Der Plan verrutscht dabei absichtlich um einen halben Zentimeter je gelaufenem Meter, damit du das Nachjustieren üben kannst.</p>
+<div id="protoBox" hidden><h2>Messprotokoll</h2><pre id="proto"></pre><button id="kopie">Protokoll kopieren</button></div>
+
+<h2>So geht der Test</h2>
+<ol>
+<li>Vier Hütchen als Rechteck auslegen, die Seiten mit dem Maßband messen und oben eintragen. Zur Kontrolle beide Diagonalen messen: Sie müssen gleich lang sein.</li>
+<li>Bei Ecke 1 anfangen und die Ecken von oben gesehen rechtsherum ablaufen, 1 bis 4 wie im Bild. Am besten immer dieselbe Stelle am Hütchen anpeilen, nämlich die Mitte am Boden.</li>
+<li>Zu jeder Ecke hingehen und aus 1 bis 2 m Entfernung antippen.</li>
+<li>Umrisse ansehen und ihre Lage am Boden markieren.</li>
+<li>Einmal quer über die Fläche und zurück gehen, dann „Nachjustieren“ an einer Ecke. Die Seite zeigt, um wie viele Zentimeter der Plan verrutscht war.</li>
+</ol>
+
+<h2>Eigenen Plan laden</h2>
+<p>Im Parcoursplaner auf „Alle Parcours exportieren“ tippen, den Text kopieren und hier einfügen.</p>
+<textarea id="roh" rows="3" aria-label="Exporttext aus dem Parcoursplaner"></textarea>
+<div class="reihe"><button id="laden">Plan einlesen</button><span id="ladeText" role="status"></span></div>
+</main>
+
+<div id="ar" hidden>
+<div id="schilder"></div>
+<div id="ziel"></div>
+<div id="oben"><div id="text"><b id="titel"></b><span id="info"></span> <span id="warn"></span></div><div id="karte"></div></div>
+<div id="geraet" hidden><svg id="pfeil" viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0-9L7 7L0 3L-7 7Z" fill="#ffd94a"/></svg><span id="geraetText"></span></div>
+<div id="gehen" hidden><button id="vor">Vorwärts</button><button id="rueck">Rückwärts</button></div>
+<div id="unten"></div>
+</div>
+
+<script>
+'use strict';
+{
+const $=i=>document.getElementById(i);
+const NAMEN={h:'Hürde',d:'Doppelhürde',m:'Mauer',r:'Reifen',w:'Weitsprung',l:'Laufsteg',p:'Wippe',a:'A-Wand',s:'Slalom',t3:'Tunnel 3 m',t4:'Tunnel 4 m',t5:'Tunnel 5 m',t6:'Tunnel 6 m'};
+const TUNNEL={t3:'#ffd42a',t4:'#3d9be9',t5:'#e5383b',t6:'#c3c8cd'};
+const WEISS='#ffffff',TK='#35d6c6',ROT='#ff5a4f',ROSA='#ffb3bd';
+const me=m=>m.toFixed(m<10?2:1).replace('.',',')+' m',cm=m=>m<1?Math.round(m*100)+' cm':me(m);
+
+/* ---------- Pläne ---------- */
+const HAM={"W":40,"H":20,"o":[{"t":"t3","x":21.1,"y":11.2,"r":-56,"b":0,"z":"34"},{"t":"t4","x":17.6,"y":11.6,"r":33,"b":0,"z":"17"},{"t":"t3","x":19.8,"y":1.4,"r":-4,"b":0},{"t":"t6","x":33.7,"y":12.9,"r":107,"b":45,"z":"27"},{"t":"h","x":3.0,"y":6.6,"r":21,"b":0,"z":"9/37"},{"t":"h","x":9.4,"y":10.1,"r":-88,"b":0},{"t":"h","x":7.1,"y":14.5,"r":83,"b":0},{"t":"h","x":16.1,"y":13.7,"r":-56,"b":0,"z":"30"},{"t":"h","x":13.0,"y":17.5,"r":-3,"b":0},{"t":"h","x":26.3,"y":15.6,"r":88,"b":0,"z":"31"},{"t":"h","x":37.0,"y":3.1,"r":1,"b":0},{"t":"h","x":29.6,"y":5.1,"r":28,"b":0,"z":"4/11/19/28/33/39"},{"t":"h","x":36.8,"y":10.8,"r":0,"b":0,"z":"12"},{"t":"h","x":34.0,"y":18.1,"r":8,"b":0},{"t":"h","x":23.8,"y":12.1,"r":34,"b":0,"z":"29"},{"t":"a","x":23.1,"y":18.9,"r":-4,"b":0,"z":"26"},{"t":"l","x":17.5,"y":4.0,"r":2,"b":0,"z":"10/38"},{"t":"s","x":10.9,"y":6.2,"r":0,"b":0},{"t":"w","x":20.4,"y":6.9,"r":8,"b":0,"z":"32"},{"t":"p","x":30.1,"y":1.6,"r":4,"b":0},{"t":"m","x":11.2,"y":1.2,"r":7,"b":0,"z":"8/21"}]};
+/* Testfeld: Lagen als Anteil der Fläche, damit jede Größe geht */
+const TEST=(W,H)=>({W,H,o:[{t:'h',x:.2*W,y:.42*H,r:0,b:0},{t:'h',x:.7*W,y:.28*H,r:90,b:0},{t:'t3',x:.62*W,y:.75*H,r:0,b:0}]});
+function pruefe(p){
+  if(!p||!Array.isArray(p.o)||!(+p.W>=2&&+p.W<=200&&+p.H>=2&&+p.H<=200))return null;
+  const z=v=>Number.isFinite(+v)?+v:0;
+  return{W:+p.W,H:+p.H,o:p.o.filter(o=>o&&Object.hasOwn(NAMEN,o.t)&&Number.isFinite(+o.x)&&Number.isFinite(+o.y)).slice(0,200).map(o=>({t:o.t,x:+o.x,y:+o.y,r:z(o.r),b:z(o.b),z:String(o.z||'').slice(0,20)}))};
+}
+let plaene=[['Testfeld mit Hütchen',TEST(5,3)],['Hamminkeln 27.07.2025',pruefe(HAM)]],nr=0;
+const merke=()=>{try{localStorage.setItem('ar_lageplan',JSON.stringify({plaene:plaene.slice(2),nr,test:[plaene[0][1].W,plaene[0][1].H],ham:[plaene[1][1].W,plaene[1][1].H]}))}catch(e){}};
+try{const v=JSON.parse(localStorage.getItem('ar_lageplan'));if(v){
+  if(v.test)plaene[0][1]=TEST(+v.test[0]||5,+v.test[1]||3);
+  if(v.ham){plaene[1][1].W=+v.ham[0]||40;plaene[1][1].H=+v.ham[1]||20}
+  for(const[n,p]of v.plaene||[]){const q=pruefe(p);if(q)plaene.push([String(n),q])}
+  nr=Math.min(v.nr|0,plaene.length-1);
+}}catch(e){}
+let S=plaene[nr][1];
+const ecken=()=>[[0,0],[S.W,0],[S.W,S.H],[0,S.H]];
+
+/* ---------- Umrisse am Boden: Streifen a/b (Fläche) oder Linie a, Lage zur Gerätemitte in Metern ---------- */
+function bogen(L,b,u){const th=b*Math.PI/180;if(Math.abs(th)<.05)return[(u-.5)*L,0,0];const r=L/th,t=(u-.5)*th;return[r*Math.sin(t),r*(Math.cos(th/2)-Math.cos(t)),t]}
+const kasten=(x0,x1,y0,y1,c,f=.35)=>({a:[[x0,y0],[x1,y0]],b:[[x0,y1],[x1,y1]],c,f});
+const linie=(a,c,w=.06)=>({a,c,w});
+function umriss(o){
+  const t=o.t,huerde=x=>[linie([[x,-.625],[x,.625]],WEISS,.08),...[-1,1].flatMap(s=>[linie([[x,s*.625],[x,s*1.1]],TK,.08),linie([[x-.2,s*.625],[x+.2,s*.625]],TK)])];
+  if(t=='h')return huerde(0);
+  if(t=='d')return[...huerde(-.22),...huerde(.22)];
+  if(t=='m')return[kasten(-.1,.1,-.6,.6,WEISS),kasten(-.2,.2,-.92,-.6,TK),kasten(-.2,.2,.6,.92,TK)];
+  if(t=='r')return[linie([[0,-.65],[0,.65]],WEISS),kasten(-.1,.1,-.28,.28,TK),linie([[-.4,-.65],[.4,-.65]],WEISS),linie([[-.4,.65],[.4,.65]],WEISS)];
+  if(t=='w')return[0,1,2,3].map(i=>kasten(-.675+i*.4,-.525+i*.4,-.6-i*.05,.6+i*.05,i%2?TK:WEISS));
+  if(t=='l')return[kasten(-5.2,5.2,-.15,.15,ROT),kasten(-5.2,-4.35,-.15,.15,ROSA,.6),kasten(4.35,5.2,-.15,.15,ROSA,.6)];
+  if(t=='p')return[kasten(-1.7,1.7,-.15,.15,ROT),kasten(-1.7,-.85,-.15,.15,ROSA,.6),kasten(.85,1.7,-.15,.15,ROSA,.6),linie([[0,-.35],[0,.35]],ROT)];
+  if(t=='a')return[{a:[[-2.1,-.575],[0,-.45],[2.1,-.575]],b:[[-2.1,.575],[0,.45],[2.1,.575]],c:ROT,f:.35},linie([[0,-.45],[0,.45]],ROT),linie([[-1.27,-.525],[-1.27,.525]],ROSA),linie([[1.27,-.525],[1.27,.525]],ROSA)];
+  if(t=='s')return[linie([[-3.3,0],[3.3,0]],WEISS,.03),...Array.from({length:12},(_,i)=>kasten(-3.36+i*.6,-3.24+i*.6,-.06,.06,i%2?TK:'#c79bff',1))];
+  const a=[],b=[],L=+t[1];for(let i=0;i<=20;i++){const[x,y,w]=bogen(L,o.b,i/20),s=Math.sin(w)*.3,c=Math.cos(w)*.3;a.push([x+s,y-c]);b.push([x-s,y+c])}
+  return[{a,b,c:TUNNEL[t],f:.35}];
+}
+const drehe=o=>{const w=o.r*Math.PI/180,c=Math.cos(w),s=Math.sin(w);return p=>[o.x+p[0]*c-p[1]*s,o.y+p[0]*s+p[1]*c]};
+const rand=p=>p.b?[...p.a,...[...p.b].reverse(),p.a[0]]:p.a;
+
+/* ---------- Karte ---------- */
+function karte(gross){
+  const{W,H}=S,m=gross?Math.max(W,H)*.045:Math.max(W,H)*.03,f=Math.max(W,H)*(gross?.042:.09),d=Math.max(W,H)/(gross?700:220);
+  let g=`<rect width="${W}" height="${H}" fill="none" stroke="#fff" stroke-width="${2*d}"/>`;
+  for(const o of S.o){const q=drehe(o);for(const p of umriss(o))g+=`<path d="M${rand(p).map(q).map(v=>v.map(n=>n.toFixed(3))).join('L')}" fill="${p.b?p.c:'none'}" stroke="${p.c}" stroke-width="${Math.max(p.w||.05,1.6*d)}"/>`}
+  ecken().forEach(([x,y],i)=>{const r=f*.62,X=x?W-r:r,Y=y?H-r:r;g+=`<circle data-ecke="${i}" cx="${X}" cy="${Y}" r="${r}" fill="#ffd94a"/><text x="${X}" y="${Y+f*.32}" font-size="${f*.95}" font-weight="700" text-anchor="middle" fill="#221500">${i+1}</text>`});
+  if(!gross)g+=`<g id="ichMarken"></g><circle id="zielPunkt" r="${f*.45}" fill="none" stroke="#ffd94a" stroke-width="${3*d}" visibility="hidden"/><path id="ich" d="M0-${f*.7}L${f*.5} ${f*.5}L0 ${f*.2}L-${f*.5} ${f*.5}Z" fill="#ff3d81" stroke="#fff" stroke-width="${1.5*d}" visibility="hidden"/>`;
+  return`<svg viewBox="${-m} ${-m} ${W+2*m} ${H+2*m}" role="img" aria-label="Plan von oben mit den Ecken 1 bis 4">${g}</svg>`;
+}
+
+/* ---------- Plan in den Raum einpassen: nur Drehung und Verschiebung ---------- */
+/* Paare {plan:[x,y], pos:[X,Y,Z]} */
+function einpassen(P,spiegel=1){
+  const n=P.length,m=[0,0,0,0,0];for(const q of P){m[0]+=q.plan[0]/n;m[1]+=spiegel*q.plan[1]/n;m[2]+=q.pos[0]/n;m[3]+=q.pos[2]/n;m[4]+=q.pos[1]/n}
+  let s=0,c=0;for(const q of P){const x=q.plan[0]-m[0],y=spiegel*q.plan[1]-m[1],X=q.pos[0]-m[2],Z=q.pos[2]-m[3];s+=x*Z-y*X;c+=x*X+y*Z}
+  const w=Math.atan2(s,c),C=Math.cos(w),N=Math.sin(w);
+  return{w,c:C,s:N,x:m[2]-m[0]*C+m[1]*N,z:m[3]-m[0]*N-m[1]*C,y:m[4]};
+}
+const inRaum=(F,p)=>[F.x+p[0]*F.c-p[1]*F.s,F.y,F.z+p[0]*F.s+p[1]*F.c];
+const inPlan=(F,q)=>{const x=q[0]-F.x,z=q[2]-F.z;return[x*F.c+z*F.s,-x*F.s+z*F.c]};
+const weit=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
+/* Einmessen über die Ecken, danach verschiebt das letzte Nachjustieren den Plan genau auf den angetippten Punkt */
+function lage(){
+  const P=mess.filter(Boolean);if(P.length<2)return null;
+  const F=einpassen(P);if(nach){const q=inRaum(F,nach.plan);F.x+=nach.pos[0]-q[0];F.z+=nach.pos[2]-q[2];F.y=nach.pos[1]}
+  return F;
+}
+
+/* ---------- Zustand ---------- */
+let art=null,phase='',ecke=0,mess=[],nach=null,marken=[],F=null,hit=null,wunsch=null,wahl=0,steht=new Set(),folge=[],weg=0,wegPos=null,wegNach=0,verloren=false,log=[],schluss=0,meldung='';
+let blick={p:[0,0,0],v:[0,0,-1]};
+const jetzt=()=>new Date().toLocaleTimeString('de-DE');
+const notiz=t=>log.push(jetzt()+'  '+t);
+
+function beginne(a){
+  art=a;mess=[];nach=null;marken=[];F=null;hit=null;wunsch=null;ecke=0;wahl=0;steht=new Set();weg=0;wegPos=null;wegNach=0;verloren=false;meldung='';
+  log=[`AR-Test ${new Date().toLocaleDateString('de-DE')}${a=='sim'?' (Übung am Bildschirm)':''}`,`Plan: ${plaene[nr][0]}, Fläche ${me(S.W)} × ${me(S.H)}`];
+  /* Reihenfolge beim Aufbauen: immer das nächstgelegene Gerät, Start bei Ecke 1 */
+  folge=[];const rest=S.o.map((o,i)=>i);let p=[0,0];while(rest.length){rest.sort((i,j)=>Math.hypot(S.o[i].x-p[0],S.o[i].y-p[1])-Math.hypot(S.o[j].x-p[0],S.o[j].y-p[1]));const i=rest.shift();folge.push(i);p=[S.o[i].x,S.o[i].y]}
+  $('start').hidden=true;$('ar').hidden=false;$('gl').hidden=false;$('gehen').hidden=a!='sim';$('karte').innerHTML=karte(false);
+  bauPlan();setze('ecken');
+}
+function ende(){
+  if(!art)return;const war=art;art=null;
+  if(mess.some(Boolean))notiz(`Ende, gelaufen etwa ${me(weg)}`);
+  $('start').hidden=false;$('ar').hidden=true;$('gl').hidden=true;
+  $('protoBox').hidden=log.length<3;$('proto').textContent=log.join('\n');
+  if(war=='sim')cancelAnimationFrame(simLauf);scrollTo(0,0);
+}
+
+/* ---------- Bedienung ---------- */
+const knopf=(t,f,haupt,braucht)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;if(haupt)b.className='haupt';if(braucht)b.dataset.boden=1;return b};
+const zu=()=>knopf('Beenden',()=>art=='xr'?sitzung.end():ende());
+function setze(p){
+  phase=p;const k=[];for(const c of $('karte').querySelectorAll('[data-ecke]'))c.setAttribute('fill',p=='ecken'&&c.dataset.ecke==ecke?'#ff7fae':'#ffd94a');
+  if(p=='ecken'){
+    k.push(knopf(`Ecke ${ecke+1} antippen`,()=>wunsch=nimmEcke,true,true));
+    if(mess.filter(Boolean).length>=2)k.push(knopf('Fertig',()=>setze('ergebnis')));
+    else k.push(knopf('Überspringen',()=>{ecke=(ecke+1)%4;setze('ecken')}));
+    if(mess.some(Boolean))k.push(knopf('Von vorn',()=>{neuMessen()}));
+    k.push(zu());
+  }
+  if(p=='ergebnis'){k.push(knopf('Plan anzeigen',()=>setze('plan'),true),knopf('Neu einmessen',neuMessen),zu())}
+  if(p=='plan'){
+    k.push(knopf('◀',()=>waehle(-1)),knopf(steht.has(folge[wahl])?'Steht doch nicht':'Steht',haken,true),knopf('▶',()=>waehle(1)),
+      knopf('Nachjustieren',()=>setze('nach')),knopf('Hütchen merken',()=>wunsch=nimmMarke,false,true),zu());
+    k[0].ariaLabel='Voriges Gerät';k[2].ariaLabel='Nächstes Gerät';
+  }
+  if(p=='nach'){
+    const Z=[...ecken().map((q,i)=>['Ecke '+(i+1),q]),...marken.map((m,i)=>['Hütchen '+(i+1),m])],ich=inPlan(F,blick.p);
+    Z.sort((a,b)=>Math.hypot(a[1][0]-ich[0],a[1][1]-ich[1])-Math.hypot(b[1][0]-ich[0],b[1][1]-ich[1]));
+    Z.slice(0,4).forEach((z,i)=>k.push(knopf(z[0],()=>wunsch=h=>nimmNach(h,z),!i,true)));
+    k.push(knopf('Neu einmessen',neuMessen),knopf('Zurück',()=>setze('plan')));
+  }
+  $('unten').replaceChildren(...k);if(p!='plan')meldung='';bauWahl();texte();
+}
+function neuMessen(){mess=[];nach=null;marken=[];ecke=0;wegNach=weg;notiz('Neu eingemessen');setze('ecken')}
+function waehle(d){if(folge.length)wahl=(wahl+d+folge.length)%folge.length;meldung='';setze('plan')}
+function haken(){
+  const i=folge[wahl];if(i==null)return;if(steht.has(i)){steht.delete(i);setze('plan');return}
+  steht.add(i);if(steht.size<folge.length)do wahl=(wahl+1)%folge.length;while(steht.has(folge[wahl]));
+  setze('plan');if(steht.size==folge.length){meldung='Alle Geräte stehen.';texte()}
+}
+/* Punkt merken; der Anker lässt ARCore die Lage später selbst nachbessern */
+function punkt(h,plan){
+  const m={plan,pos:[...h.p],anker:null};
+  if(h.res&&h.res.createAnchor)try{h.res.createAnchor().then(a=>{m.anker=a}).catch(()=>{})}catch(e){}
+  return m;
+}
+const frisch=m=>{if(m&&m.anker){try{m.anker.delete()}catch(e){}m.anker=null}};
+function nimmEcke(h){
+  const nah=mess.findIndex((m,i)=>m&&i!=ecke&&weit(m.pos,h.p)<.5);
+  if(nah>=0){meldung=`Das ist fast dieselbe Stelle wie Ecke ${nah+1}. Bitte zur Ecke ${ecke+1} gehen.`;texte();return}
+  frisch(mess[ecke]);mess[ecke]=punkt(h,ecken()[ecke]);wegNach=weg;navigator.vibrate?.(60);
+  if([0,1,2,3].every(i=>mess[i])){setze('ergebnis');return}
+  do ecke=(ecke+1)%4;while(mess[ecke]);setze('ecken');
+}
+function nimmMarke(h){marken.push(inPlan(F,h.p));navigator.vibrate?.(60);meldung=`Hütchen ${marken.length} gemerkt. Dort kannst du später nachjustieren.`;notiz(`Hütchen ${marken.length} gemerkt`);bauPlan();texte()}
+function nimmNach(h,[name,plan]){
+  const alt=inRaum(F,plan),d=weit(alt,h.p),fertig=()=>{frisch(nach);nach=punkt(h,plan);F=lage();notiz(`${name}: war ${cm(d)} verrutscht, nach ${me(weg-wegNach)} Weg`);wegNach=weg;navigator.vibrate?.(60);setze('plan');meldung=`${name}: Plan war ${cm(d)} verrutscht, jetzt passt er dort.`;texte()};
+  if(d>2&&!(nimmNach.frage==name)){nimmNach.frage=name;meldung=`${name} liegt ${me(d)} neben dem Plan. Ist es wirklich dieser Punkt? Dann noch einmal tippen.`;texte();return}
+  nimmNach.frage=null;fertig();
+}
+/* Güte der Einmessung in Worten */
+function guete(){
+  const P=mess.map((m,i)=>m&&{...m,i}).filter(Boolean),f=einpassen(P),ab=P.map(q=>({i:q.i,d:weit(inRaum(f,q.plan),q.pos)})),max=Math.max(...ab.map(a=>a.d)),r=[];let warn='';
+  const seiten=[];for(let a=0;a<P.length;a++)for(let b=a+1;b<P.length;b++){const soll=Math.hypot(P[a].plan[0]-P[b].plan[0],P[a].plan[1]-P[b].plan[1]);if((P[b].i-P[a].i)%2||P.length==2)seiten.push([P[a].i+1,P[b].i+1,weit(P[a].pos,P[b].pos),soll])}
+  if(P.length>2){const sp=einpassen(P,-1),ms=Math.max(...P.map(q=>weit(inRaum(sp,[q.plan[0],-q.plan[1]]),q.pos)));if(max>.5&&ms<max*.5)warn='Die Ecken sind linksherum angetippt. Bitte neu einmessen, von oben gesehen rechtsherum.';r.push('Abweichung: '+ab.map(a=>`Ecke ${a.i+1} ${cm(a.d)}`).join(', ')+'.')}
+  const schlecht=seiten.filter(s=>Math.abs(s[2]-s[3])>.3);
+  if(P.length==2)r.push(`Abstand gemessen ${me(seiten[0][2])}, im Plan ${me(seiten[0][3])}.`);
+  if(!warn&&schlecht.length)warn=schlecht.map(s=>`Seite ${s[0]}–${s[1]}: gemessen ${me(s[2])}, im Plan ${me(s[3])}.`).join(' ')+' Größe der Fläche und Ecken prüfen.';
+  else if(!warn&&max>.2)warn='Mehr als 20 cm daneben. Besser neu einmessen.';
+  return{r,warn,ab,seiten};
+}
+let letzteGuete='';
+function texte(){
+  let t='',i='',w='';
+  if(phase=='ecken'){t=`Gehe zu Ecke ${ecke+1}`;i=!hit?'Handy langsam über den Boden bewegen, bis der Kreis am Boden erscheint.':'Kreis auf die Ecke am Boden legen, dann antippen.';if(hit&&hit.d>3)w=`Noch ${me(hit.d)} entfernt, näher herangehen.`}
+  if(phase=='ergebnis'){const g=guete();t=g.warn?'Eingemessen, aber ungenau':'Eingemessen';i=g.r.join(' ');w=g.warn;if(letzteGuete!=i+w){letzteGuete=i+w;notiz('Eingemessen. '+i+' '+g.seiten.map(s=>`Seite ${s[0]}–${s[1]} ${me(s[2])} statt ${me(s[3])}`).join(', '))}}
+  if(phase=='plan'){t=`${steht.size} von ${folge.length} stehen`;i=meldung;if(!meldung&&weg-wegNach>60)w=`Schon ${Math.round(weg-wegNach)} m gelaufen, bitte nachjustieren.`}
+  if(phase=='nach'){t='Nachjustieren';i='Zu einer Ecke oder einem gemerkten Hütchen gehen, Kreis darauflegen und den passenden Namen antippen.';w=meldung}
+  if(phase=='ecken'&&meldung)w=meldung;
+  if(verloren){w='Lage verloren: Handy ruhig halten, Boden und Rand ins Bild nehmen. Danach nachjustieren.'}
+  $('titel').textContent!=t&&($('titel').textContent=t);$('info').textContent!=i&&($('info').textContent=i);$('warn').textContent!=w&&($('warn').textContent=w);
+  for(const b of $('unten').querySelectorAll('[data-boden]'))b.disabled=!hit||verloren;
+}
+
+/* ---------- Zeichnen (WebGL ohne Bibliothek) ---------- */
+const gl=$('gl').getContext('webgl',{xrCompatible:true,alpha:true,antialias:true});
+let prog,uM,uV,uP;
+function glStart(){
+  const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o};
+  prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,'attribute vec3 p;attribute vec4 c;uniform mat4 M,V,P;varying vec4 f;void main(){f=c;gl_Position=P*V*M*vec4(p,1.);}'));
+  gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,'precision mediump float;varying vec4 f;void main(){gl_FragColor=vec4(f.rgb*f.a,f.a);}'));
+  gl.bindAttribLocation(prog,0,'p');gl.bindAttribLocation(prog,1,'c');gl.linkProgram(prog);[uM,uV,uP]=['M','V','P'].map(n=>gl.getUniformLocation(prog,n));
+}
+const farbe=(c,a=1)=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255).concat(a);
+class Netz{
+  constructor(){this.d=[];this.b=null;this.n=0}
+  tri(...p){const c=p.pop();for(const q of p)this.d.push(q[0],q[2]||0,q[1],...c)}
+  viereck(a,b,c,d,f){this.tri(a,b,c,f);this.tri(a,c,d,f)}
+  zug(P,w,f){for(let i=1;i<P.length;i++){const[a,b]=[P[i-1],P[i]],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,x=(b[0]-a[0])/l*w/2,y=(b[1]-a[1])/l*w/2;this.viereck([a[0]-x-y,a[1]-y+x],[b[0]+x-y,b[1]+y+x],[b[0]+x+y,b[1]+y-x],[a[0]-x+y,a[1]-y-x],f)}}
+  ring(x,y,r,w,f,n=32){for(let i=0;i<n;i++){const p=(k,q)=>[x+q*Math.cos(k*2*Math.PI/n),y+q*Math.sin(k*2*Math.PI/n)];this.viereck(p(i,r),p(i+1,r),p(i+1,r+w),p(i,r+w),f)}}
+  fertig(){if(this.b)gl.deleteBuffer(this.b);this.b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,this.b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(this.d),gl.STATIC_DRAW);this.n=this.d.length/7;this.d=[];return this}
+  male(M){if(!this.n)return;gl.uniformMatrix4fv(uM,false,M);gl.bindBuffer(gl.ARRAY_BUFFER,this.b);gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);gl.drawArrays(gl.TRIANGLES,0,this.n)}
+}
+const nPlan=new Netz,nWahl=new Netz,nZiel=new Netz,nEcke=new Netz,nWelt=new Netz;
+const DUNKEL=[.05,.02,.1,.55];
+function bauPlan(){
+  const n=nPlan,E=ecken();n.d=[];
+  n.zug([...E,E[0]],.16,DUNKEL);n.zug([...E,E[0]],.08,farbe(WEISS,.9));
+  for(const o of S.o){const q=drehe(o),U=umriss(o);
+    for(const p of U)n.zug(rand(p).map(q),(p.w||.05)+.07,DUNKEL);
+    for(const p of U){if(p.b)for(let i=1;i<p.a.length;i++)n.viereck(q(p.a[i-1]),q(p.a[i]),q(p.b[i]),q(p.b[i-1]),farbe(p.c,p.f));n.zug(rand(p).map(q),p.w||.05,farbe(p.c))}}
+  for(const m of marken)n.ring(...m,.12,.06,farbe('#ff9a3d'));
+  n.fertig();
+}
+/* gewähltes Gerät: gelber Kreis und dünner Stab, damit man es von weitem sieht */
+function bauWahl(){
+  const n=nWahl,o=S.o[folge[wahl]];n.d=[];
+  if(phase=='plan'&&o){const L=o.t=='l'?5.6:o.t=='s'?3.7:o.t=='a'?2.5:o.t=='p'?2.1:o.t[0]=='t'?+o.t[1]/2+.4:1.5,g=farbe('#ffd94a',.9);n.ring(o.x,o.y,L,.08,g,48);
+    for(const[x,y]of[[.02,0],[0,.02]])n.viereck([o.x-x,o.y-y,0],[o.x+x,o.y+y,0],[o.x+x,o.y+y,2],[o.x-x,o.y-y,2],g)}
+  n.fertig();
+}
+const EIN=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+const schieb=p=>[1,0,0,0,0,1,0,0,0,0,1,0,p[0],p[1],p[2],1];
+const matF=F=>[F.c,0,F.s,0,0,1,0,0,-F.s,0,F.c,0,F.x,F.y,F.z,1];
+function mal(A,B){const o=[];for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=A[k*4+r]*B[c*4+k];o.push(s)}return o}
+function zeichne(V,P){
+  gl.useProgram(prog);gl.uniformMatrix4fv(uV,false,V);gl.uniformMatrix4fv(uP,false,P);
+  gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  if(art=='sim')nWelt.male(simWelt());
+  if(F&&phase!='ecken'){const M=matF(F);nPlan.male(M);nWahl.male(M)}
+  if(phase=='ecken')for(const m of mess)if(m)nEcke.male(schieb(m.pos));
+  if(hit)nZiel.male(schieb(hit.p));
+}
+
+/* ---------- je Bild: gemeinsam für AR und Übung ---------- */
+const schilder=[];
+function takt(V,P,zeit){
+  if(wegPos){const d=weit(wegPos,blick.p);if(d>.25){if(d<3||art=='sim')weg+=d;wegPos=[...blick.p]}}else wegPos=[...blick.p];
+  if(wunsch){const f=wunsch;if(hit){wunsch=null;if(!verloren)f(hit)}else wunsch=null}
+  F=lage();zeichne(V,P);
+  if(zeit-schluss<60)return;schluss=zeit;/* Texte und Schilder etwa 15-mal je Sekunde */
+  texte();const plan=phase=='plan'&&F,B=innerWidth,H=innerHeight,VP=mal(P,V);let k=0;
+  const ort=q=>{const w=VP[3]*q[0]+VP[7]*q[1]+VP[11]*q[2]+VP[15];return w<.2?null:[(VP[0]*q[0]+VP[4]*q[1]+VP[8]*q[2]+VP[12])/w,(VP[1]*q[0]+VP[5]*q[1]+VP[9]*q[2]+VP[13])/w]};
+  if(plan)S.o.forEach((o,i)=>{const an=i==folge[wahl],r=inRaum(F,[o.x,o.y]),d=weit(r,blick.p);if(!an&&d>12)return;r[1]+=an?1.1:.1;const q=ort(r);if(!q||Math.abs(q[0])>1.1||Math.abs(q[1])>1.1)return;
+    const s=schilder[k]||(schilder[k]=$('schilder').appendChild(document.createElement('div')));k++;s.hidden=false;s.className='schild'+(an?' wahl':'');s.textContent=(steht.has(i)?'✓ ':'')+NAMEN[o.t]+(o.z?' '+o.z:'');s.style.transform=`translate(${(q[0]+1)/2*B}px,${(1-q[1])/2*H}px) translate(-50%,-50%)`});
+  for(;k<schilder.length;k++)schilder[k].hidden=true;
+  const o=S.o[folge[wahl]];$('geraet').hidden=!plan||!o;$('geraet').style.bottom=$('unten').offsetHeight+14+'px';
+  const ich=$('ich'),zp=$('zielPunkt'),sicht=F&&phase!='ecken'?'visible':'hidden';
+  if(F){const p=inPlan(F,blick.p),v=inPlan({...F,x:0,z:0},[blick.v[0],0,blick.v[2]]),w=Math.atan2(v[0],-v[1])*180/Math.PI;ich.setAttribute('transform',`translate(${p[0].toFixed(2)} ${p[1].toFixed(2)}) rotate(${w.toFixed(0)})`);
+    if(plan&&o){zp.setAttribute('cx',o.x);zp.setAttribute('cy',o.y);const dx=o.x-p[0],dy=o.y-p[1],r=Math.atan2(dx,-dy)*180/Math.PI-w,d=Math.hypot(dx,dy);$('pfeil').style.transform=`rotate(${r}deg)`;$('pfeil').style.visibility=d<1?'hidden':'visible';$('geraetText').textContent=`${NAMEN[o.t]}${o.z?' '+o.z:''}, ${d<1?'hier':me(d)}`}}
+  ich.setAttribute('visibility',sicht);zp.setAttribute('visibility',plan&&o?'visible':'hidden');
+}
+
+/* ---------- AR über WebXR ---------- */
+let sitzung=null,raum=null,quelle=null;
+async function arStart(){
+  $('los').disabled=true;
+  try{
+    sitzung=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test','dom-overlay'],optionalFeatures:['anchors'],domOverlay:{root:$('ar')}});
+  }catch(e){$('los').disabled=false;$('arStatus').textContent=e.name=='SecurityError'?GESPERRT:`AR ließ sich nicht starten (${e.name}). Kamerazugriff erlauben und „Google Play-Dienste für AR“ aktualisieren.`;return}
+  const s=sitzung;s.addEventListener('end',()=>{quelle=null;sitzung=null;$('los').disabled=false;ende()});
+  try{
+    beginne('xr');await gl.makeXRCompatible();
+    s.updateRenderState({baseLayer:new XRWebGLLayer(s,gl)});
+    raum=await s.requestReferenceSpace('local');
+    raum.addEventListener('reset',()=>{notiz('Handy hat die Lage neu gesetzt');verloren=true;setTimeout(()=>verloren=false,4000)});
+    quelle=await s.requestHitTestSource({space:await s.requestReferenceSpace('viewer')});
+    s.requestAnimationFrame(arBild);
+  }catch(e){try{await s.end()}catch(x){}$('arStatus').textContent=`AR wurde abgebrochen: ${e.name||''} ${e.message||e}`}
+}
+let ohne=0;
+function arBild(zeit,bild){
+  const s=bild.session;s.requestAnimationFrame(arBild);if(art!='xr')return;
+  const L=s.renderState.baseLayer;gl.bindFramebuffer(gl.FRAMEBUFFER,L.framebuffer);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const pose=bild.getViewerPose(raum);
+  if(!pose||pose.emulatedPosition){if(++ohne>20&&!verloren){verloren=true;notiz('Lage verloren')}hit=null;wunsch=null;if(!pose){texte();return}}
+  else{if(ohne>20)verloren=false;ohne=0}
+  const m=pose.transform.matrix;blick={p:[m[12],m[13],m[14]],v:[-m[8],-m[9],-m[10]]};
+  if(Math.abs(m[9])>.85)blick.v=[m[4],m[5],m[6]];/* Handy zeigt fast senkrecht nach unten: Oberkante gibt die Richtung */
+  hit=null;
+  if(quelle&&!ohne)for(const r of bild.getHitTestResults(quelle)){const q=r.getPose(raum);if(!q)continue;const h=q.transform.matrix;if(h[5]<.9||h[13]>blick.p[1]-.3)continue;const p=[h[12],h[13],h[14]];hit={p,res:r,d:Math.hypot(p[0]-blick.p[0],p[1]-blick.p[1],p[2]-blick.p[2])};break}
+  /* Anker: verbesserte Lage übernehmen */
+  if(bild.trackedAnchors)for(const x of[...mess,nach])if(x&&x.anker&&bild.trackedAnchors.has(x.anker)){const q=bild.getPose(x.anker.anchorSpace,raum);if(q){const t=q.transform.position;x.pos=[t.x,t.y,t.z]}}
+  for(const v of pose.views){const w=L.getViewport(v);gl.viewport(w.x,w.y,w.width,w.height);takt(v.transform.inverse.matrix,v.projectionMatrix,zeit);break}
+}
+
+/* ---------- Übung am Bildschirm: künstlicher Platz mit Hütchen ---------- */
+/* Die Lage verrutscht absichtlich um einen halben cm je gelaufenem Meter, wie es auch in AR passieren kann */
+const sim={x:0,z:0,dreh:0,neig:-.5,vor:0,zeit:0,wahr:null};let simLauf=0;
+const simWelt=()=>{const d=weg*.005;return matF({...sim.wahr,x:sim.wahr.x+d*.8,z:sim.wahr.z+d*.6})};
+function simStart(){
+  beginne('sim');sim.wahr={c:Math.cos(.5),s:Math.sin(.5),x:-1,y:-1.5,z:-S.H*.6-1.5};
+  const n=nWelt,g=Math.max(S.W,S.H);n.d=[];n.viereck([-g,-g],[S.W+g,-g],[S.W+g,S.H+g],[-g,S.H+g],farbe('#8b8f94'));n.viereck([0,0],[S.W,0],[S.W,S.H],[0,S.H],farbe('#2c7a49'));
+  const st=S.W>12?2:1;for(let x=0;x<S.W;x+=2*st)n.viereck([x,0],[Math.min(S.W,x+st),0],[Math.min(S.W,x+st),S.H],[x,S.H],farbe('#317f4e'));
+  for(const[x,y]of ecken())for(let i=0;i<10;i++){const p=(k,r,h)=>[x+r*Math.cos(k*.6283),y+r*Math.sin(k*.6283),h];n.viereck(p(i,.13,0),p(i+1,.13,0),p(i+1,.03,.3),p(i,.03,.3),farbe(i%2?'#ff7a1a':'#ff9442'))}
+  n.fertig();
+  const q=inRaum(sim.wahr,[S.W*.12,S.H+.8]),t=inRaum(sim.wahr,[0,0]);sim.x=q[0];sim.z=q[2];sim.dreh=Math.atan2(t[0]-q[0],-(t[2]-q[2]));sim.neig=-.35;sim.vor=0;sim.zeit=performance.now();
+  simLauf=requestAnimationFrame(simBild);
+}
+function simBild(zeit){
+  if(art!='sim')return;simLauf=requestAnimationFrame(simBild);
+  const c=$('gl'),r=devicePixelRatio||1,b=Math.round(innerWidth*r),h=Math.round(innerHeight*r);if(c.width!=b||c.height!=h){c.width=b;c.height=h}
+  const dt=Math.min(.1,Math.max(0,zeit-sim.zeit)/1000);sim.zeit=zeit;sim.x+=Math.sin(sim.dreh)*sim.vor*2.5*dt;sim.z-=Math.cos(sim.dreh)*sim.vor*2.5*dt;
+  const cy=Math.cos(sim.dreh),sy=Math.sin(sim.dreh),cp=Math.cos(sim.neig),sp=Math.sin(sim.neig);
+  const re=[cy,0,sy],v=[sy*cp,sp,-cy*cp],o=[-sy*sp,cp,cy*sp],e=[sim.x,0,sim.z],dot=a=>a[0]*e[0]+a[1]*e[1]+a[2]*e[2];
+  const V=[re[0],o[0],-v[0],0,re[1],o[1],-v[1],0,re[2],o[2],-v[2],0,-dot(re),-dot(o),dot(v),1];
+  const f=1/Math.tan(.55),n=.05,z=200,P=[f*h/b,0,0,0,0,f,0,0,0,0,-(z+n)/(z-n),-1,0,0,-2*z*n/(z-n),0];
+  blick={p:e,v};hit=null;if(v[1]<-.05){const t=-1.5/v[1];if(t<25)hit={p:[e[0]+v[0]*t,-1.5,e[2]+v[2]*t],d:t}}
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,b,h);gl.clearColor(.62,.75,.85,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);takt(V,P,zeit);
+}
+let zug=null;
+$('gl').onpointerdown=e=>{zug=[e.clientX,e.clientY];$('gl').setPointerCapture(e.pointerId)};
+$('gl').onpointermove=e=>{if(!zug||art!='sim')return;sim.dreh-=(e.clientX-zug[0])*.004;sim.neig=Math.max(-1.45,Math.min(.4,sim.neig+(e.clientY-zug[1])*.004));zug=[e.clientX,e.clientY]};
+$('gl').onpointerup=$('gl').onpointercancel=()=>zug=null;
+for(const[i,v]of[['vor',1],['rueck',-1]]){$(i).onpointerdown=()=>sim.vor=v;$(i).onpointerup=$(i).onpointerleave=$(i).onpointercancel=()=>sim.vor=0}
+addEventListener('keydown',e=>{if(art!='sim')return;const k=e.key;if(k=='ArrowUp'||k=='w')sim.vor=1;else if(k=='ArrowDown'||k=='s')sim.vor=-1;else if(k=='ArrowLeft')sim.dreh-=.06;else if(k=='ArrowRight')sim.dreh+=.06;else if(k=='Escape')ende();else return;e.preventDefault()});
+addEventListener('keyup',e=>{if(/^(Arrow(Up|Down)|w|s)$/.test(e.key))sim.vor=0});
+
+/* ---------- Startseite ---------- */
+function zeigeStart(){
+  const s=$('plan');s.replaceChildren(...plaene.map(([n],i)=>new Option(n,i,false,i==nr)));$('W').value=+S.W.toFixed(2);$('H').value=+S.H.toFixed(2);$('vorschau').innerHTML=karte(true);
+}
+$('plan').onchange=e=>{nr=+e.target.value;S=plaene[nr][1];merke();zeigeStart()};
+for(const k of['W','H'])$(k).onchange=()=>{const w=+$('W').value,h=+$('H').value;if(w>=2&&w<=80&&h>=2&&h<=60){if(nr==0)plaene[0][1]=TEST(w,h);else{S.W=w;S.H=h}S=plaene[nr][1];merke()}zeigeStart()};
+$('laden').onclick=()=>{
+  try{const d=JSON.parse($('roh').value),neu=[];
+    if(d.jetzt||d.liste){const a=pruefe(d.jetzt);if(a)neu.push(['Aktueller Plan aus dem Planer',a]);for(const n in d.liste||{}){const p=pruefe(d.liste[n]);if(p)neu.push([n,p])}}else{const p=pruefe(d);if(p)neu.push(['Eingefügter Plan',p])}
+    if(!neu.length)throw 0;plaene=[...plaene.slice(0,2),...neu];nr=2;S=plaene[2][1];merke();zeigeStart();$('roh').value='';$('ladeText').textContent=`${neu.length} ${neu.length==1?'Plan':'Pläne'} eingelesen.`;
+  }catch(e){$('ladeText').textContent='Das ist kein vollständiger Export. Bitte den ganzen Text einfügen.'}
+};
+$('kopie').onclick=async()=>{try{await navigator.clipboard.writeText($('proto').textContent);$('kopie').textContent='Kopiert'}catch(e){getSelection().selectAllChildren($('proto'))}setTimeout(()=>$('kopie').textContent='Protokoll kopieren',2000)};
+$('uebung').onclick=simStart;$('los').onclick=arStart;
+const GESPERRT='AR ist an dieser Adresse gesperrt. Die Seite muss unter einer eigenen Adresse liegen, zum Beispiel bei GitHub Pages. Das Üben am Bildschirm geht auch hier.';
+(async()=>{let t='';
+  if(!gl)t='Dieser Browser kann die Umrisse nicht zeichnen (WebGL fehlt).';
+  else if(!window.isSecureContext)t='AR braucht eine Adresse mit https.';
+  else if(!navigator.xr)t='Dieser Browser kann kein AR. Bitte auf dem Android-Handy in Chrome öffnen.';
+  else try{if(await navigator.xr.isSessionSupported('immersive-ar')){$('los').disabled=false;t='AR ist auf diesem Gerät möglich.'}else t='Auf diesem Gerät ist AR nicht verfügbar. Bitte auf dem Pixel 6 in Chrome öffnen.'}catch(e){t=GESPERRT}
+  $('arStatus').textContent=t})();
+if(gl){glStart();const n=nZiel;n.ring(0,0,.1,.03,DUNKEL);n.ring(0,0,.07,.03,farbe(WEISS));n.ring(0,0,0,.015,farbe('#ff3d81'));n.fertig();nEcke.ring(0,0,.05,.08,farbe('#ffd94a'));nEcke.fertig()}else $('uebung').disabled=true;
+zeigeStart();
+}
+</script></body></html>
