@@ -68,7 +68,7 @@ summary{min-height:44px;cursor:pointer;font-weight:600}
 <ol>
 <li>Vier Hütchen als Rechteck auslegen, die Seiten mit dem Maßband messen und oben eintragen. Zur Kontrolle beide Diagonalen messen: Sie müssen gleich lang sein.</li>
 <li>Bei Ecke 1 anfangen und die Ecken von oben gesehen rechtsherum ablaufen, 1 bis 4 wie im Bild. </li>
-<li>Nah an die Ecke stellen, möglichst steil von oben auf den Boden zielen, tippen und kurz stillhalten. Nicht auf das Hütchen selbst zielen: Dann landet der Punkt auf dem Boden dahinter. Am genauesten ist eine flache Markierung, zum Beispiel ein Klebebandkreuz.</li>
+<li>Nah an die Ecke stellen, möglichst steil von oben auf den Boden zielen, tippen und stillhalten, bis das Handy vibriert. Nicht auf das Hütchen selbst zielen: Dann landet der Punkt auf dem Boden dahinter. Am genauesten ist eine flache Markierung, zum Beispiel ein Klebebandkreuz.</li>
 <li>Danach Ecke 1 zur Kontrolle ein zweites Mal antippen.</li>
 <li>Umrisse ansehen und ihre Lage am Boden markieren.</li>
 <li>Einmal quer über die Fläche und zurück gehen, dann „Nachjustieren“ an einer Ecke. Die Seite zeigt, um wie viele Zentimeter der Plan verrutscht war.</li>
@@ -269,7 +269,7 @@ function texte(){
   let t='',i='',w='';
   if(phase=='ecken'){t=`Gehe zu Ecke ${ecke+1}`;i=!hit?'Handy langsam über den Boden bewegen, bis der Kreis am Boden erscheint.':'Kreis auf die Ecke am Boden legen, dann antippen.';if(hit&&hit.d>3)w=`Noch ${me(hit.d)} entfernt, näher herangehen.`}
   if(phase=='ergebnis'){const g=guete();t=g.warn?'Eingemessen, aber ungenau':'Eingemessen';i=[meldung,...g.r].join(' ').trim();w=g.warn}
-  if(phase=='kontrolle'){t='Kontrolle: zurück zu Ecke 1';i='Ecke 1 noch einmal genauso antippen. Das zeigt, wie weit AR beim Laufen verrutscht ist.'}
+  if(phase=='kontrolle'){t='Kontrolle: zurück zu Ecke 1';i='Ecke 1 noch einmal genauso antippen. Das zeigt, wie weit AR beim Laufen verrutscht ist.';w=meldung}
   if(sammeln)t='Stillhalten …';
   if((phase=='ecken'||phase=='kontrolle')&&hit&&!w&&weit(hit.p,blick.p)>.8)w='Näher heran: möglichst steil von oben zielen.'
   if(phase=='plan'){t=`${steht.size} von ${folge.length} stehen`;i=meldung;if(!meldung&&weg-wegNach>60)w=`Schon ${Math.round(weg-wegNach)} m gelaufen, bitte nachjustieren.`}
@@ -335,9 +335,11 @@ const schilder=[];
 function takt(V,P,zeit){
   if(wegPos){const d=weit(wegPos,blick.p);if(d>.25){if(d<3||art=='sim')weg+=d;wegPos=[...blick.p]}}else wegPos=[...blick.p];
   /* Nach dem Tippen 0,7 s lang Bodenpunkte sammeln und mitteln, das gleicht Zittern aus */
-  if(wunsch&&!sammeln){sammeln={f:wunsch,seit:zeit,p:[]};wunsch=null}
+  if(wunsch&&!sammeln){sammeln={f:wunsch,seit:zeit,p:[]};wunsch=null;meldung=''}
   if(sammeln){if(hit)sammeln.p.push(hit.p);if(zeit-sammeln.seit>700){const{f,p}=sammeln;sammeln=null;
-    if(hit&&!verloren&&p.length>4){const m=[0,1,2].map(i=>p.reduce((s,q)=>s+q[i],0)/p.length);f({...hit,p:m,streu:Math.max(...p.map(q=>weit(q,m)))})}else{meldung='Boden kurz verloren. Bitte noch einmal tippen.';texte()}}}
+    if(hit&&!verloren&&p.length>4){const m=[0,1,2].map(i=>p.reduce((s,q)=>s+q[i],0)/p.length);const streu=Math.max(...p.map(q=>weit(q,m)));
+      /* Mehr als 5 cm Wackeln: Punkt nicht übernehmen */
+      if(streu>.05){notiz(`Nicht übernommen, ${cm(streu)} gewackelt`);meldung=`Handy hat ${cm(streu)} gewackelt. Bitte noch einmal tippen und stillhalten, bis es vibriert.`;texte()}else f({...hit,p:m,streu})}else{meldung='Boden kurz verloren. Bitte noch einmal tippen.';texte()}}}
   F=lage();zeichne(V,P);
   if(zeit-schluss<60)return;schluss=zeit;/* Texte und Schilder etwa 15-mal je Sekunde */
   texte();const plan=phase=='plan'&&F,B=innerWidth,H=innerHeight,VP=mal(P,V);let k=0;
