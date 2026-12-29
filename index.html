@@ -40,6 +40,9 @@ summary{min-height:44px;cursor:pointer;font-weight:600}
 #karte svg{display:block;width:100%;background:#2c7a49e8;border-radius:6px}
 #unten{position:absolute;bottom:0;left:0;right:0;padding:12px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;background:#1b0d35e0}
 #unten button{flex:1 1 auto;min-height:54px}
+/* Schieber für die Deckkraft */
+.regler{flex:1 0 100%;display:flex;align-items:center;gap:10px;font-size:15px;pointer-events:auto}
+.regler input{flex:1;min-height:44px;padding:0;border:0;background:none;accent-color:#35d6c6;touch-action:none}
 #ziel{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #0009}
 #ziel::after{content:"";position:absolute;inset:8px;background:#fff;border-radius:50%}
 .schild{position:absolute;left:0;top:0;background:#1b0d35d9;padding:2px 8px;border-radius:6px;font-size:14px;font-weight:600;white-space:nowrap}
@@ -64,8 +67,9 @@ summary{min-height:44px;cursor:pointer;font-weight:600}
 <h2>So geht der Test</h2>
 <ol>
 <li>Vier Hütchen als Rechteck auslegen, die Seiten mit dem Maßband messen und oben eintragen. Zur Kontrolle beide Diagonalen messen: Sie müssen gleich lang sein.</li>
-<li>Bei Ecke 1 anfangen und die Ecken von oben gesehen rechtsherum ablaufen, 1 bis 4 wie im Bild. Am besten immer dieselbe Stelle am Hütchen anpeilen, nämlich die Mitte am Boden.</li>
-<li>Zu jeder Ecke hingehen und aus 1 bis 2 m Entfernung antippen.</li>
+<li>Bei Ecke 1 anfangen und die Ecken von oben gesehen rechtsherum ablaufen, 1 bis 4 wie im Bild. </li>
+<li>Nah an die Ecke stellen, möglichst steil von oben auf den Boden zielen, tippen und kurz stillhalten. Nicht auf das Hütchen selbst zielen: Dann landet der Punkt auf dem Boden dahinter. Am genauesten ist eine flache Markierung, zum Beispiel ein Klebebandkreuz.</li>
+<li>Danach Ecke 1 zur Kontrolle ein zweites Mal antippen.</li>
 <li>Umrisse ansehen und ihre Lage am Boden markieren.</li>
 <li>Einmal quer über die Fläche und zurück gehen, dann „Nachjustieren“ an einer Ecke. Die Seite zeigt, um wie viele Zentimeter der Plan verrutscht war.</li>
 </ol>
@@ -91,7 +95,7 @@ summary{min-height:44px;cursor:pointer;font-weight:600}
 const $=i=>document.getElementById(i);
 const NAMEN={h:'Hürde',d:'Doppelhürde',m:'Mauer',r:'Reifen',w:'Weitsprung',l:'Laufsteg',p:'Wippe',a:'A-Wand',s:'Slalom',t3:'Tunnel 3 m',t4:'Tunnel 4 m',t5:'Tunnel 5 m',t6:'Tunnel 6 m'};
 const TUNNEL={t3:'#ffd42a',t4:'#3d9be9',t5:'#e5383b',t6:'#c3c8cd'};
-const WEISS='#ffffff',TK='#35d6c6',ROT='#ff5a4f',ROSA='#ffb3bd';
+const WEISS='#ffffff',TK='#35d6c6',ROT='#ff5a4f',KNALL='#ff0000',ROSA='#ffb3bd';
 const me=m=>m.toFixed(m<10?2:1).replace('.',',')+' m',cm=m=>m<1?Math.round(m*100)+' cm':me(m);
 
 /* ---------- Pläne ---------- */
@@ -119,7 +123,7 @@ function bogen(L,b,u){const th=b*Math.PI/180;if(Math.abs(th)<.05)return[(u-.5)*L
 const kasten=(x0,x1,y0,y1,c,f=.35)=>({a:[[x0,y0],[x1,y0]],b:[[x0,y1],[x1,y1]],c,f});
 const linie=(a,c,w=.06)=>({a,c,w});
 function umriss(o){
-  const t=o.t,huerde=x=>[linie([[x,-.625],[x,.625]],WEISS,.08),...[-1,1].flatMap(s=>[linie([[x,s*.625],[x,s*1.1]],TK,.08),linie([[x-.2,s*.625],[x+.2,s*.625]],TK)])];
+  const t=o.t,huerde=x=>[...[-1,1].flatMap(s=>[linie([[x,s*.625],[x,s*1.1]],TK,.08),linie([[x-.2,s*.625],[x+.2,s*.625]],TK)]),{...kasten(x-.09,x+.09,-.625,.625,KNALL,0),w:.06,leer:1}];
   if(t=='h')return huerde(0);
   if(t=='d')return[...huerde(-.22),...huerde(.22)];
   if(t=='m')return[kasten(-.1,.1,-.6,.6,WEISS),kasten(-.2,.2,-.92,-.6,TK),kasten(-.2,.2,.6,.92,TK)];
@@ -139,7 +143,7 @@ const rand=p=>p.b?[...p.a,...[...p.b].reverse(),p.a[0]]:p.a;
 function karte(gross){
   const{W,H}=S,m=gross?Math.max(W,H)*.045:Math.max(W,H)*.03,f=Math.max(W,H)*(gross?.042:.09),d=Math.max(W,H)/(gross?700:220);
   let g=`<rect width="${W}" height="${H}" fill="none" stroke="#fff" stroke-width="${2*d}"/>`;
-  for(const o of S.o){const q=drehe(o);for(const p of umriss(o))g+=`<path d="M${rand(p).map(q).map(v=>v.map(n=>n.toFixed(3))).join('L')}" fill="${p.b?p.c:'none'}" stroke="${p.c}" stroke-width="${Math.max(p.w||.05,1.6*d)}"/>`}
+  for(const o of S.o){const q=drehe(o);for(const p of umriss(o))g+=`<path d="M${rand(p).map(q).map(v=>v.map(n=>n.toFixed(3))).join('L')}" fill="${p.b&&!p.leer?p.c:'none'}" stroke="${p.c}" stroke-width="${Math.max(p.w||.05,1.6*d)}"/>`}
   ecken().forEach(([x,y],i)=>{const r=f*.62,X=x?W-r:r,Y=y?H-r:r;g+=`<circle data-ecke="${i}" cx="${X}" cy="${Y}" r="${r}" fill="#ffd94a"/><text x="${X}" y="${Y+f*.32}" font-size="${f*.95}" font-weight="700" text-anchor="middle" fill="#221500">${i+1}</text>`});
   if(!gross)g+=`<g id="ichMarken"></g><circle id="zielPunkt" r="${f*.45}" fill="none" stroke="#ffd94a" stroke-width="${3*d}" visibility="hidden"/><path id="ich" d="M0-${f*.7}L${f*.5} ${f*.5}L0 ${f*.2}L-${f*.5} ${f*.5}Z" fill="#ff3d81" stroke="#fff" stroke-width="${1.5*d}" visibility="hidden"/>`;
   return`<svg viewBox="${-m} ${-m} ${W+2*m} ${H+2*m}" role="img" aria-label="Plan von oben mit den Ecken 1 bis 4">${g}</svg>`;
@@ -165,12 +169,17 @@ function lage(){
 
 /* ---------- Zustand ---------- */
 let art=null,phase='',ecke=0,mess=[],nach=null,marken=[],F=null,hit=null,wunsch=null,wahl=0,steht=new Set(),folge=[],weg=0,wegPos=null,wegNach=0,verloren=false,log=[],schluss=0,meldung='';
+let sammeln=null;
+/* Deckkraft aller Geräte, 0.1 bis 1 */
+let deckung=1;try{const v=+localStorage.getItem('ar_deckung');if(v>=.1&&v<=1)deckung=v}catch(e){}
+function schieber(){const l=document.createElement('label'),i=document.createElement('input');l.className='regler';i.type='range';i.min=10;i.max=100;i.value=deckung*100;i.setAttribute('aria-label','Deckkraft aller Geräte');
+  i.oninput=()=>{deckung=i.value/100;try{localStorage.setItem('ar_deckung',deckung)}catch(e){}};l.append('durchsichtig',i,'deutlich');return l}
 let blick={p:[0,0,0],v:[0,0,-1]};
 const jetzt=()=>new Date().toLocaleTimeString('de-DE');
 const notiz=t=>log.push(jetzt()+'  '+t);
 
 function beginne(a){
-  art=a;mess=[];nach=null;marken=[];F=null;hit=null;wunsch=null;ecke=0;wahl=0;steht=new Set();weg=0;wegPos=null;wegNach=0;verloren=false;meldung='';
+  art=a;mess=[];nach=null;marken=[];F=null;hit=null;wunsch=null;sammeln=null;ecke=0;wahl=0;steht=new Set();weg=0;wegPos=null;wegNach=0;verloren=false;meldung='';
   log=[`AR-Test ${new Date().toLocaleDateString('de-DE')}${a=='sim'?' (Übung am Bildschirm)':''}`,`Plan: ${plaene[nr][0]}, Fläche ${me(S.W)} × ${me(S.H)}`];
   /* Reihenfolge beim Aufbauen: immer das nächstgelegene Gerät, Start bei Ecke 1 */
   folge=[];const rest=S.o.map((o,i)=>i);let p=[0,0];while(rest.length){rest.sort((i,j)=>Math.hypot(S.o[i].x-p[0],S.o[i].y-p[1])-Math.hypot(S.o[j].x-p[0],S.o[j].y-p[1]));const i=rest.shift();folge.push(i);p=[S.o[i].x,S.o[i].y]}
@@ -181,7 +190,7 @@ function ende(){
   if(!art)return;const war=art;art=null;
   if(mess.some(Boolean))notiz(`Ende, gelaufen etwa ${me(weg)}`);
   $('start').hidden=false;$('ar').hidden=true;$('gl').hidden=true;
-  $('protoBox').hidden=log.length<3;$('proto').textContent=log.join('\n');
+  $('protoBox').hidden=log.length<3;$('proto').textContent=log.join('\n');if(log.length>=3)try{localStorage.setItem('ar_protokoll',log.join('\n'))}catch(e){}
   if(war=='sim')cancelAnimationFrame(simLauf);scrollTo(0,0);
 }
 
@@ -189,19 +198,20 @@ function ende(){
 const knopf=(t,f,haupt,braucht)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;if(haupt)b.className='haupt';if(braucht)b.dataset.boden=1;return b};
 const zu=()=>knopf('Beenden',()=>art=='xr'?sitzung.end():ende());
 function setze(p){
-  phase=p;const k=[];for(const c of $('karte').querySelectorAll('[data-ecke]'))c.setAttribute('fill',p=='ecken'&&c.dataset.ecke==ecke?'#ff7fae':'#ffd94a');
+  phase=p;sammeln=null;const k=[];for(const c of $('karte').querySelectorAll('[data-ecke]'))c.setAttribute('fill',(p=='ecken'&&c.dataset.ecke==ecke||p=='kontrolle'&&c.dataset.ecke==0)?'#ff7fae':'#ffd94a');
   if(p=='ecken'){
     k.push(knopf(`Ecke ${ecke+1} antippen`,()=>wunsch=nimmEcke,true,true));
-    if(mess.filter(Boolean).length>=2)k.push(knopf('Fertig',()=>setze('ergebnis')));
+    if(mess.filter(Boolean).length>=2)k.push(knopf('Fertig',fertigGemessen));
     else k.push(knopf('Überspringen',()=>{ecke=(ecke+1)%4;setze('ecken')}));
     if(mess.some(Boolean))k.push(knopf('Von vorn',()=>{neuMessen()}));
     k.push(zu());
   }
+  if(p=='kontrolle')k.push(knopf('Ecke 1 noch einmal',()=>wunsch=nimmKontrolle,true,true),knopf('Überspringen',fertigGemessen),zu());
   if(p=='ergebnis'){k.push(knopf('Plan anzeigen',()=>setze('plan'),true),knopf('Neu einmessen',neuMessen),zu())}
   if(p=='plan'){
     k.push(knopf('◀',()=>waehle(-1)),knopf(steht.has(folge[wahl])?'Steht doch nicht':'Steht',haken,true),knopf('▶',()=>waehle(1)),
       knopf('Nachjustieren',()=>setze('nach')),knopf('Hütchen merken',()=>wunsch=nimmMarke,false,true),zu());
-    k[0].ariaLabel='Voriges Gerät';k[2].ariaLabel='Nächstes Gerät';
+    k[0].ariaLabel='Voriges Gerät';k[2].ariaLabel='Nächstes Gerät';k.unshift(schieber());
   }
   if(p=='nach'){
     const Z=[...ecken().map((q,i)=>['Ecke '+(i+1),q]),...marken.map((m,i)=>['Hütchen '+(i+1),m])],ich=inPlan(F,blick.p);
@@ -211,7 +221,7 @@ function setze(p){
   }
   $('unten').replaceChildren(...k);if(p!='plan')meldung='';bauWahl();texte();
 }
-function neuMessen(){mess=[];nach=null;marken=[];ecke=0;wegNach=weg;notiz('Neu eingemessen');setze('ecken')}
+function neuMessen(){[...mess,nach].forEach(frisch);mess=[];nach=null;marken=[];ecke=0;wegNach=weg;notiz('Neues Einmessen begonnen');setze('ecken')}
 function waehle(d){if(folge.length)wahl=(wahl+d+folge.length)%folge.length;meldung='';setze('plan')}
 function haken(){
   const i=folge[wahl];if(i==null)return;if(steht.has(i)){steht.delete(i);setze('plan');return}
@@ -229,9 +239,13 @@ function nimmEcke(h){
   const nah=mess.findIndex((m,i)=>m&&i!=ecke&&weit(m.pos,h.p)<.5);
   if(nah>=0){meldung=`Das ist fast dieselbe Stelle wie Ecke ${nah+1}. Bitte zur Ecke ${ecke+1} gehen.`;texte();return}
   frisch(mess[ecke]);mess[ecke]=punkt(h,ecken()[ecke]);wegNach=weg;navigator.vibrate?.(60);
-  if([0,1,2,3].every(i=>mess[i])){setze('ergebnis');return}
+  notiz(`Ecke ${ecke+1} angetippt, ${cm(weit(h.p,blick.p))} vor den Füßen, gewackelt ${cm(h.streu||0)}`);
+  if([0,1,2,3].every(i=>mess[i])){setze('kontrolle');return}
   do ecke=(ecke+1)%4;while(mess[ecke]);setze('ecken');
 }
+const fertigGemessen=()=>{protokolliere();setze('ergebnis')};
+/* Ecke 1 ein zweites Mal: Abstand zum ersten Antippen ist die Verschiebung durch AR selbst */
+function nimmKontrolle(h){const d=weit(h.p,mess[0].pos);notiz(`Kontrolle Ecke 1: ${cm(d)} neben dem ersten Antippen`);navigator.vibrate?.(60);fertigGemessen();meldung=`Kontrolle an Ecke 1: ${cm(d)} Unterschied.`;texte()}
 function nimmMarke(h){marken.push(inPlan(F,h.p));navigator.vibrate?.(60);meldung=`Hütchen ${marken.length} gemerkt. Dort kannst du später nachjustieren.`;notiz(`Hütchen ${marken.length} gemerkt`);bauPlan();texte()}
 function nimmNach(h,[name,plan]){
   const alt=inRaum(F,plan),d=weit(alt,h.p),fertig=()=>{frisch(nach);nach=punkt(h,plan);F=lage();notiz(`${name}: war ${cm(d)} verrutscht, nach ${me(weg-wegNach)} Weg`);wegNach=weg;navigator.vibrate?.(60);setze('plan');meldung=`${name}: Plan war ${cm(d)} verrutscht, jetzt passt er dort.`;texte()};
@@ -247,29 +261,33 @@ function guete(){
   if(P.length==2)r.push(`Abstand gemessen ${me(seiten[0][2])}, im Plan ${me(seiten[0][3])}.`);
   if(!warn&&schlecht.length)warn=schlecht.map(s=>`Seite ${s[0]}–${s[1]}: gemessen ${me(s[2])}, im Plan ${me(s[3])}.`).join(' ')+' Größe der Fläche und Ecken prüfen.';
   else if(!warn&&max>.2)warn='Mehr als 20 cm daneben. Besser neu einmessen.';
-  return{r,warn,ab,seiten};
+  const diag=P.length<3?[]:[[0,2],[1,3]].filter(([a,b])=>mess[a]&&mess[b]).map(([a,b])=>[a+1,b+1,weit(mess[a].pos,mess[b].pos),Math.hypot(S.W,S.H)]);
+  return{r,warn,ab,seiten,diag};
 }
-let letzteGuete='';
+function protokolliere(){const g=guete();notiz('Eingemessen. '+g.r.join(' ')+' '+g.seiten.map(s=>`Seite ${s[0]}–${s[1]} ${me(s[2])} statt ${me(s[3])}`).join(', ')+g.diag.map(s=>`, Diagonale ${s[0]}–${s[1]} ${me(s[2])} statt ${me(s[3])}`).join(''))}
 function texte(){
   let t='',i='',w='';
   if(phase=='ecken'){t=`Gehe zu Ecke ${ecke+1}`;i=!hit?'Handy langsam über den Boden bewegen, bis der Kreis am Boden erscheint.':'Kreis auf die Ecke am Boden legen, dann antippen.';if(hit&&hit.d>3)w=`Noch ${me(hit.d)} entfernt, näher herangehen.`}
-  if(phase=='ergebnis'){const g=guete();t=g.warn?'Eingemessen, aber ungenau':'Eingemessen';i=g.r.join(' ');w=g.warn;if(letzteGuete!=i+w){letzteGuete=i+w;notiz('Eingemessen. '+i+' '+g.seiten.map(s=>`Seite ${s[0]}–${s[1]} ${me(s[2])} statt ${me(s[3])}`).join(', '))}}
+  if(phase=='ergebnis'){const g=guete();t=g.warn?'Eingemessen, aber ungenau':'Eingemessen';i=[meldung,...g.r].join(' ').trim();w=g.warn}
+  if(phase=='kontrolle'){t='Kontrolle: zurück zu Ecke 1';i='Ecke 1 noch einmal genauso antippen. Das zeigt, wie weit AR beim Laufen verrutscht ist.'}
+  if(sammeln)t='Stillhalten …';
+  if((phase=='ecken'||phase=='kontrolle')&&hit&&!w&&weit(hit.p,blick.p)>.8)w='Näher heran: möglichst steil von oben zielen.'
   if(phase=='plan'){t=`${steht.size} von ${folge.length} stehen`;i=meldung;if(!meldung&&weg-wegNach>60)w=`Schon ${Math.round(weg-wegNach)} m gelaufen, bitte nachjustieren.`}
   if(phase=='nach'){t='Nachjustieren';i='Zu einer Ecke oder einem gemerkten Hütchen gehen, Kreis darauflegen und den passenden Namen antippen.';w=meldung}
   if(phase=='ecken'&&meldung)w=meldung;
   if(verloren){w='Lage verloren: Handy ruhig halten, Boden und Rand ins Bild nehmen. Danach nachjustieren.'}
   $('titel').textContent!=t&&($('titel').textContent=t);$('info').textContent!=i&&($('info').textContent=i);$('warn').textContent!=w&&($('warn').textContent=w);
-  for(const b of $('unten').querySelectorAll('[data-boden]'))b.disabled=!hit||verloren;
+  for(const b of $('unten').querySelectorAll('[data-boden]'))b.disabled=!hit||verloren||!!sammeln;
 }
 
 /* ---------- Zeichnen (WebGL ohne Bibliothek) ---------- */
 const gl=$('gl').getContext('webgl',{xrCompatible:true,alpha:true,antialias:true});
-let prog,uM,uV,uP;
+let prog,uM,uV,uP,uA;
 function glStart(){
   const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o};
   prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,'attribute vec3 p;attribute vec4 c;uniform mat4 M,V,P;varying vec4 f;void main(){f=c;gl_Position=P*V*M*vec4(p,1.);}'));
-  gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,'precision mediump float;varying vec4 f;void main(){gl_FragColor=vec4(f.rgb*f.a,f.a);}'));
-  gl.bindAttribLocation(prog,0,'p');gl.bindAttribLocation(prog,1,'c');gl.linkProgram(prog);[uM,uV,uP]=['M','V','P'].map(n=>gl.getUniformLocation(prog,n));
+  gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,'precision mediump float;varying vec4 f;uniform float A;void main(){gl_FragColor=vec4(f.rgb*f.a,f.a)*A;}'));
+  gl.bindAttribLocation(prog,0,'p');gl.bindAttribLocation(prog,1,'c');gl.linkProgram(prog);[uM,uV,uP,uA]=['M','V','P','A'].map(n=>gl.getUniformLocation(prog,n));
 }
 const farbe=(c,a=1)=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255).concat(a);
 class Netz{
@@ -279,18 +297,18 @@ class Netz{
   zug(P,w,f){for(let i=1;i<P.length;i++){const[a,b]=[P[i-1],P[i]],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,x=(b[0]-a[0])/l*w/2,y=(b[1]-a[1])/l*w/2;this.viereck([a[0]-x-y,a[1]-y+x],[b[0]+x-y,b[1]+y+x],[b[0]+x+y,b[1]+y-x],[a[0]-x+y,a[1]-y-x],f)}}
   ring(x,y,r,w,f,n=32){for(let i=0;i<n;i++){const p=(k,q)=>[x+q*Math.cos(k*2*Math.PI/n),y+q*Math.sin(k*2*Math.PI/n)];this.viereck(p(i,r),p(i+1,r),p(i+1,r+w),p(i,r+w),f)}}
   fertig(){if(this.b)gl.deleteBuffer(this.b);this.b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,this.b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(this.d),gl.STATIC_DRAW);this.n=this.d.length/7;this.d=[];return this}
-  male(M){if(!this.n)return;gl.uniformMatrix4fv(uM,false,M);gl.bindBuffer(gl.ARRAY_BUFFER,this.b);gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);gl.drawArrays(gl.TRIANGLES,0,this.n)}
+  male(M,deckung=1){if(!this.n)return;gl.uniform1f(uA,deckung);gl.uniformMatrix4fv(uM,false,M);gl.bindBuffer(gl.ARRAY_BUFFER,this.b);gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);gl.drawArrays(gl.TRIANGLES,0,this.n)}
 }
-const nPlan=new Netz,nWahl=new Netz,nZiel=new Netz,nEcke=new Netz,nWelt=new Netz;
+const nFeld=new Netz,nPlan=new Netz,nWahl=new Netz,nZiel=new Netz,nEcke=new Netz,nWelt=new Netz;
 const DUNKEL=[.05,.02,.1,.55];
 function bauPlan(){
-  const n=nPlan,E=ecken();n.d=[];
-  n.zug([...E,E[0]],.16,DUNKEL);n.zug([...E,E[0]],.08,farbe(WEISS,.9));
+  const n=nPlan,l=nFeld,E=ecken();n.d=[];l.d=[];
+  l.zug([...E,E[0]],.16,DUNKEL);l.zug([...E,E[0]],.08,farbe(WEISS,.9));
   for(const o of S.o){const q=drehe(o),U=umriss(o);
-    for(const p of U)n.zug(rand(p).map(q),(p.w||.05)+.07,DUNKEL);
-    for(const p of U){if(p.b)for(let i=1;i<p.a.length;i++)n.viereck(q(p.a[i-1]),q(p.a[i]),q(p.b[i]),q(p.b[i-1]),farbe(p.c,p.f));n.zug(rand(p).map(q),p.w||.05,farbe(p.c))}}
-  for(const m of marken)n.ring(...m,.12,.06,farbe('#ff9a3d'));
-  n.fertig();
+    for(const p of U)if(!p.leer)n.zug(rand(p).map(q),(p.w||.05)+.07,DUNKEL);
+    for(const p of U){if(p.b&&!p.leer)for(let i=1;i<p.a.length;i++)n.viereck(q(p.a[i-1]),q(p.a[i]),q(p.b[i]),q(p.b[i-1]),farbe(p.c,p.f));n.zug(rand(p).map(q),p.w||.05,farbe(p.c))}}
+  for(const m of marken)l.ring(...m,.12,.06,farbe('#ff9a3d'));
+  l.fertig();n.fertig();
 }
 /* gewähltes Gerät: gelber Kreis und dünner Stab, damit man es von weitem sieht */
 function bauWahl(){
@@ -307,8 +325,8 @@ function zeichne(V,P){
   gl.useProgram(prog);gl.uniformMatrix4fv(uV,false,V);gl.uniformMatrix4fv(uP,false,P);
   gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   if(art=='sim')nWelt.male(simWelt());
-  if(F&&phase!='ecken'){const M=matF(F);nPlan.male(M);nWahl.male(M)}
-  if(phase=='ecken')for(const m of mess)if(m)nEcke.male(schieb(m.pos));
+  if(F&&phase!='ecken'&&phase!='kontrolle'){const M=matF(F);nFeld.male(M);nPlan.male(M,deckung);nWahl.male(M)}
+  if(phase=='ecken'||phase=='kontrolle')for(const m of mess)if(m)nEcke.male(schieb(m.pos));
   if(hit)nZiel.male(schieb(hit.p));
 }
 
@@ -316,7 +334,10 @@ function zeichne(V,P){
 const schilder=[];
 function takt(V,P,zeit){
   if(wegPos){const d=weit(wegPos,blick.p);if(d>.25){if(d<3||art=='sim')weg+=d;wegPos=[...blick.p]}}else wegPos=[...blick.p];
-  if(wunsch){const f=wunsch;if(hit){wunsch=null;if(!verloren)f(hit)}else wunsch=null}
+  /* Nach dem Tippen 0,7 s lang Bodenpunkte sammeln und mitteln, das gleicht Zittern aus */
+  if(wunsch&&!sammeln){sammeln={f:wunsch,seit:zeit,p:[]};wunsch=null}
+  if(sammeln){if(hit)sammeln.p.push(hit.p);if(zeit-sammeln.seit>700){const{f,p}=sammeln;sammeln=null;
+    if(hit&&!verloren&&p.length>4){const m=[0,1,2].map(i=>p.reduce((s,q)=>s+q[i],0)/p.length);f({...hit,p:m,streu:Math.max(...p.map(q=>weit(q,m)))})}else{meldung='Boden kurz verloren. Bitte noch einmal tippen.';texte()}}}
   F=lage();zeichne(V,P);
   if(zeit-schluss<60)return;schluss=zeit;/* Texte und Schilder etwa 15-mal je Sekunde */
   texte();const plan=phase=='plan'&&F,B=innerWidth,H=innerHeight,VP=mal(P,V);let k=0;
@@ -324,8 +345,8 @@ function takt(V,P,zeit){
   if(plan)S.o.forEach((o,i)=>{const an=i==folge[wahl],r=inRaum(F,[o.x,o.y]),d=weit(r,blick.p);if(!an&&d>12)return;r[1]+=an?1.1:.1;const q=ort(r);if(!q||Math.abs(q[0])>1.1||Math.abs(q[1])>1.1)return;
     const s=schilder[k]||(schilder[k]=$('schilder').appendChild(document.createElement('div')));k++;s.hidden=false;s.className='schild'+(an?' wahl':'');s.textContent=(steht.has(i)?'✓ ':'')+NAMEN[o.t]+(o.z?' '+o.z:'');s.style.transform=`translate(${(q[0]+1)/2*B}px,${(1-q[1])/2*H}px) translate(-50%,-50%)`});
   for(;k<schilder.length;k++)schilder[k].hidden=true;
-  const o=S.o[folge[wahl]];$('geraet').hidden=!plan||!o;$('geraet').style.bottom=$('unten').offsetHeight+14+'px';
-  const ich=$('ich'),zp=$('zielPunkt'),sicht=F&&phase!='ecken'?'visible':'hidden';
+  const o=S.o[folge[wahl]];$('geraet').hidden=!plan||!o;$('geraet').style.bottom=$('unten').offsetHeight+14+'px';$('gehen').style.bottom=$('unten').offsetHeight+85+'px';
+  const ich=$('ich'),zp=$('zielPunkt'),sicht=F&&phase!='ecken'&&phase!='kontrolle'?'visible':'hidden';
   if(F){const p=inPlan(F,blick.p),v=inPlan({...F,x:0,z:0},[blick.v[0],0,blick.v[2]]),w=Math.atan2(v[0],-v[1])*180/Math.PI;ich.setAttribute('transform',`translate(${p[0].toFixed(2)} ${p[1].toFixed(2)}) rotate(${w.toFixed(0)})`);
     if(plan&&o){zp.setAttribute('cx',o.x);zp.setAttribute('cy',o.y);const dx=o.x-p[0],dy=o.y-p[1],r=Math.atan2(dx,-dy)*180/Math.PI-w,d=Math.hypot(dx,dy);$('pfeil').style.transform=`rotate(${r}deg)`;$('pfeil').style.visibility=d<1?'hidden':'visible';$('geraetText').textContent=`${NAMEN[o.t]}${o.z?' '+o.z:''}, ${d<1?'hier':me(d)}`}}
   ich.setAttribute('visibility',sicht);zp.setAttribute('visibility',plan&&o?'visible':'hidden');
@@ -360,7 +381,7 @@ function arBild(zeit,bild){
   hit=null;
   if(quelle&&!ohne)for(const r of bild.getHitTestResults(quelle)){const q=r.getPose(raum);if(!q)continue;const h=q.transform.matrix;if(h[5]<.9||h[13]>blick.p[1]-.3)continue;const p=[h[12],h[13],h[14]];hit={p,res:r,d:Math.hypot(p[0]-blick.p[0],p[1]-blick.p[1],p[2]-blick.p[2])};break}
   /* Anker: verbesserte Lage übernehmen */
-  if(bild.trackedAnchors)for(const x of[...mess,nach])if(x&&x.anker&&bild.trackedAnchors.has(x.anker)){const q=bild.getPose(x.anker.anchorSpace,raum);if(q){const t=q.transform.position;x.pos=[t.x,t.y,t.z]}}
+  if(bild.trackedAnchors)for(const x of[...mess,nach])if(x&&x.anker&&bild.trackedAnchors.has(x.anker)){const q=bild.getPose(x.anker.anchorSpace,raum);if(q){const t=q.transform.position;const v=x.versatz||(x.versatz=[x.pos[0]-t.x,x.pos[1]-t.y,x.pos[2]-t.z]);x.pos=[t.x+v[0],t.y+v[1],t.z+v[2]]}}
   for(const v of pose.views){const w=L.getViewport(v);gl.viewport(w.x,w.y,w.width,w.height);takt(v.transform.inverse.matrix,v.projectionMatrix,zeit);break}
 }
 
@@ -418,6 +439,7 @@ const GESPERRT='AR ist an dieser Adresse gesperrt. Die Seite muss unter einer ei
   else try{if(await navigator.xr.isSessionSupported('immersive-ar')){$('los').disabled=false;t='AR ist auf diesem Gerät möglich.'}else t='Auf diesem Gerät ist AR nicht verfügbar. Bitte auf dem Pixel 6 in Chrome öffnen.'}catch(e){t=GESPERRT}
   $('arStatus').textContent=t})();
 if(gl){glStart();const n=nZiel;n.ring(0,0,.1,.03,DUNKEL);n.ring(0,0,.07,.03,farbe(WEISS));n.ring(0,0,0,.015,farbe('#ff3d81'));n.fertig();nEcke.ring(0,0,.05,.08,farbe('#ffd94a'));nEcke.fertig()}else $('uebung').disabled=true;
+try{const p=localStorage.getItem('ar_protokoll');if(p){$('proto').textContent=p;$('protoBox').hidden=false}}catch(e){}
 zeigeStart();
 }
 </script></body></html>
